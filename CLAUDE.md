@@ -1,4 +1,4 @@
-# Claude Instructions for rc2000dec
+# Claude Instructions for rc2k
 
 ## Git etiquette
 

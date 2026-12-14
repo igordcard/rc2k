@@ -158,9 +158,17 @@ behaviour documents; no game code or data in the repository.
 
 **What it is.** A compatibility layer, written in Rust, that runs an Xbox Series game on
 Windows from files the user supplies. It is neither a decompilation nor a recompilation: the
-game's own x86-64 code runs as it is, while Darner stands in for the console's system services
-and translates its graphics calls and shaders to the PC's. It is hosted on a Forgejo server,
-`git.gtahub.st/TrustNo1/Darner`, deliberately not linked here.
+game's logic runs from its own x86-64 executable, with hooks and patches placed in it, while
+Darner stands in for the console's system services and translates its graphics calls and
+shaders to the PC's. It is hosted on a Forgejo server, `git.gtahub.st/TrustNo1/Darner`,
+deliberately not linked here.
+
+**What the code does.** About two thirds is graphics: translating the console's graphics calls
+and shaders, upscaling, and the in-game menu. Much of the rest stands in for system services
+such as controller input, storage, audio, memory and saves. A small share, roughly a
+twentieth, changes the game itself: crowd and traffic density, mouse and keyboard driving,
+camera and map control, button prompts, a weather fix and graphics settings. None of it
+rewrites the game's missions, physics or AI.
 
 **Which game.** The repository avoids naming it. Its store documentation lists a "Vintage Vice
 City Pack" and an "Ultimate Edition Upgrade", which together with the host's name point to

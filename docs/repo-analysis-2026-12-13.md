@@ -1,11 +1,11 @@
-# Six reverse engineering repositories: an analysis
+# Seven reverse engineering repositories: an analysis
 
 **Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13.
 
 ## Scope and limits
 
-This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], [reccmp], [rea] and [Ghidra] as
-they stood in local checkouts on that date. It comes from reading their files and git history.
+This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], Darner, [reccmp], [rea] and
+[Ghidra] as they stood in local checkouts on that date. It comes from reading their files and git history.
 Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to date.
 Match percentages, test results and playability are what each project reports about itself.
 
@@ -16,11 +16,12 @@ Match percentages, test results and playability are what each project reports ab
 | [CMR2Decomp] | Matching decompilation of Colin McRae Rally 2.0 (PC) | GPL-3.0 | `a25706a`, 2026-12-08 |
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
 | [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
+| Darner | Runs an Xbox Series game on Windows | GPL-3.0+ | `b4d4d782`, 2026-12-13 |
 | [reccmp] | Compares a recompiled binary with the original | AGPL-3.0+ | `12fa7539`, 2026-12-12 |
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Three are game projects and three are tools. They connect like this:
+Four are game projects and three are tools. They connect like this:
 
 - CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
   rea was found in it.
@@ -28,6 +29,7 @@ Three are game projects and three are tools. They connect like this:
   relied on its own analysis code. Ghidra appears nowhere in it.
 - GT3 Revisited has its own analysis scripts and documents Ghidra for research. No trace of rea
   was found in it.
+- No use of Ghidra, rea or reccmp was found in Darner.
 - reccmp can import a project's names and types into Ghidra, and rea can use Ghidra as one of
   its analysis engines.
 
@@ -152,17 +154,47 @@ behaviour documents; no game code or data in the repository.
   those two steps were, so how independent the code is of the original cannot be judged here.
 - Its size makes it a large thing to learn from.
 
-## How the three game projects compare
+## Darner
 
-| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited |
-|---|---|---|---|
-| Original | PC, x86 | PC, x86 | PS2, MIPS |
-| Approach | Matching decompilation | Automatic translation to C | Reimplementation |
-| Source you can work with | Yes | Only hand-rewritten parts | Yes |
-| Checked by | Bytes, then side-by-side tests | Translator tests, in-race checks | Tests and original routines |
-| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 |
-| Platforms | Windows (runs under Wine) | Five | Seven |
-| What is published | Decompiled source | Translator and runtime | New engine |
+**What it is.** A compatibility layer, written in Rust, that runs an Xbox Series game on
+Windows from files the user supplies. It is neither a decompilation nor a recompilation: the
+game's own x86-64 code runs as it is, while Darner stands in for the console's system services
+and translates its graphics calls and shaders to the PC's. It is hosted on a Forgejo server,
+`git.gtahub.st/TrustNo1/Darner`, deliberately not linked here.
+
+**Which game.** The repository avoids naming it. Its store documentation lists a "Vintage Vice
+City Pack" and an "Ultimate Edition Upgrade", which together with the host's name point to
+Grand Theft Auto VI. That is an inference.
+
+**Lineage.** It builds on other people's work, credited in its `NOTICE.md`: a base called
+`larp`, a successor of it, several related forks, and an earlier Darner.
+
+**State.** 1,160 commits (920 without merges) from 151 author names, dated 5 to 13 December
+2026, on top of an initial import. About 359,000 lines of Rust and about 1,900 tests. There is
+no CI: tests, reviews and hardware measurements are run by hand. Its rules for AI agents are
+strict and worth reading: a new test must fail without the fix, performance claims need before
+and after numbers, and regressions are reverted first.
+
+**Legal concerns.** These set it apart from the other projects (this is not legal advice).
+
+- The repository holds no game files and says users need their own copy. It needs that game
+  unpacked, and does not say how a purchased console copy becomes such files, which would
+  normally mean getting around the console's copy protection.
+- Recent work adds an "offline Store" that unlocks paid add-ons locally, with checkout and
+  payment disabled, and a setting that declares add-ons as owned. Giving access to paid content
+  without payment is very hard to defend as interoperability or preservation.
+
+## How the four game projects compare
+
+| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited | Darner |
+|---|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PS2, MIPS | Xbox Series, x86-64 |
+| Approach | Matching decompilation | Translation to C | Reimplementation | Compatibility layer |
+| Game source to work with | Yes | Only rewritten parts | Yes (new) | No |
+| Checked by | Bytes, side-by-side tests | Translator and race checks | Tests, original routines | Tests, hardware runs |
+| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Dec 2026 |
+| Platforms | Windows (Wine) | Five | Seven | Windows, Linux via Proton |
+| What is published | Decompiled source | Translator, runtime | New engine | The layer only |
 
 ## reccmp
 
@@ -238,11 +270,12 @@ No target game or goal for rc2k has been stated, so these are conditional.
 2. **Study the target executable early:** its platform and compiler, whether it is protected or
    self-modifying, and which exact build to support. This decides which tools apply: reccmp
    only helps with 32-bit Visual C++ programs.
-3. **Build the automatic check before writing much code.** All three game projects compare
+3. **Build the automatic check before writing much code.** CMR2, Moto Racer and GT3 all compare
    against the original, which is what makes agent-written code trustworthy.
 4. **Use Ghidra as the base,** with rea as an optional front end for agents. Check its function
    boundaries against your own evidence.
-5. **Keep game files and anything generated from them out of git.**
+5. **Keep game files and anything generated from them out of git.** And stay clear of anything
+   that unlocks paid content or depends on defeating copy protection.
 
 [CMR2Decomp]: https://github.com/pablocpas/CMR2Decomp
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp

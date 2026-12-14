@@ -1,13 +1,13 @@
-# Four reverse engineering repositories: an analysis
+# Six reverse engineering repositories: an analysis
 
 **Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13.
 
 ## Scope and limits
 
-This looks at [CMR2Decomp], [MotoRacerRecomp], [rea] and [Ghidra] as they stood in local
-checkouts on that date. It comes from reading their files and git history. Nothing was built,
-run or tested, and nothing was fetched to bring the checkouts up to date. Match percentages,
-test results and playability are what each project reports about itself.
+This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], [reccmp], [rea] and [Ghidra] as
+they stood in local checkouts on that date. It comes from reading their files and git history.
+Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to date.
+Match percentages, test results and playability are what each project reports about itself.
 
 ## Summary
 
@@ -15,15 +15,21 @@ test results and playability are what each project reports about itself.
 |---|---|---|---|
 | [CMR2Decomp] | Matching decompilation of Colin McRae Rally 2.0 (PC) | GPL-3.0 | `a25706a`, 2026-12-08 |
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
+| [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
+| [reccmp] | Compares a recompiled binary with the original | AGPL-3.0+ | `12fa7539`, 2026-12-12 |
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Two are game projects and two are tools. They connect like this:
+Three are game projects and three are tools. They connect like this:
 
-- CMR2Decomp was built from Ghidra's decompiler output. No trace of rea was found in it.
+- CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
+  rea was found in it.
 - MotoRacerRecomp used rea, with the Hopper disassembler, for a first survey of the game, then
   relied on its own analysis code. Ghidra appears nowhere in it.
-- rea can use Ghidra as one of its analysis engines.
+- GT3 Revisited has its own analysis scripts and documents Ghidra for research. No trace of rea
+  was found in it.
+- reccmp can import a project's names and types into Ghidra, and rea can use Ghidra as one of
+  its analysis engines.
 
 ## CMR2Decomp
 
@@ -108,16 +114,80 @@ derived from the game is published, since each player builds it from their own c
   PSP build does use single precision, and the author reports it plays the same.
 - Parts of `docs/README.md` are out of date: it still lists Windows and Linux as not done.
 
-## How the two game projects compare
+## GT3 Revisited
 
-| | CMR2Decomp | MotoRacerRecomp |
-|---|---|---|
-| Approach | Rewrite in C++ until the compiler reproduces the original | Translate x86 to C automatically |
-| Source you can work with | Yes | Only the hand-rewritten parts |
-| Measure of correctness | Byte comparison, then side-by-side tests | Translator tests, in-race checks, scripted runs |
-| History | August 2025 to December 2026 | October to November 2026 |
-| Platforms | Windows executable (runs under Wine) | Five, listed above |
-| What is published | Decompiled source | Translator and runtime only |
+**Goal.** A native C++ version of the Gran Turismo 3 A-Spec engine for Windows, macOS, Linux,
+Android, iOS, Meta Quest and PC VR. It reads everything else from the player's own disc image.
+The project describes itself as neither an emulator nor a recompilation.
+
+**Method.**
+
+1. Study the program with its own scripts (`tools/re/`), optionally in Ghidra.
+2. Write down file formats and behaviour under `docs/`, with the original's addresses.
+3. Implement from those descriptions. Physics, AI and race rules are ported routine by routine,
+   with the PS2's single-precision rounding reproduced in software.
+4. Compare. A harness runs single original functions, taken from the user's disc, in its own
+   small R5900 (PS2 CPU) interpreter and compares their results with the new code.
+
+Contribution rules forbid committing any original code, disassembly or decompiler output, and a
+script checks a checkout against the disc for it.
+
+**State.** Version 0.9.6; the README says the whole game is playable, and lists the differences
+from the original. This checkout has 438 commits from 18 October to 13 December 2026, and 366
+of them credit Claude Opus 5.5. The history begins with an import of about 119,000 lines, so
+the earlier work cannot be seen. It now holds about 214,000 lines under `src/` and 66,000 under
+`tests/`, with about 1,400 tests defined. CI builds desktop, Android and iOS and runs the unit
+tests that need no disc; the disc tests and the harness are run by hand.
+
+**Strengths.** Behaviour is checked against the original's own routines; by far the widest
+feature set of the three (online racing, VR, mods, save import and export); detailed format and
+behaviour documents; no game code or data in the repository.
+
+**Weaknesses and cautions.**
+
+- There is no byte-level check, so fidelity is only as good as the tests and specifications.
+  Some presentation details are measured from captures or approximated.
+- The rules say to implement from written descriptions, while the README says the simulation is
+  ported routine by routine in the original order. The repository does not show how separate
+  those two steps were, so how independent the code is of the original cannot be judged here.
+- Its size makes it a large thing to learn from.
+
+## How the three game projects compare
+
+| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited |
+|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PS2, MIPS |
+| Approach | Matching decompilation | Automatic translation to C | Reimplementation |
+| Source you can work with | Yes | Only hand-rewritten parts | Yes |
+| Checked by | Bytes, then side-by-side tests | Translator tests, in-race checks | Tests and original routines |
+| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 |
+| Platforms | Windows (runs under Wine) | Five | Seven |
+| What is published | Decompiled source | Translator and runtime | New engine |
+
+## reccmp
+
+**What it is.** A set of Python tools that tells a decompilation how close it is. Source code
+carries comments giving each function's address in the original
+(`// FUNCTION: LEGO1 0x100b12c0`); reccmp reads the rebuilt binary and its debug file (PDB),
+pairs the functions, and compares their assembly. It also checks global data, virtual tables,
+stack layouts and exports, produces HTML and JSON reports, and can import results into Ghidra
+12.0 or newer. It grew out of the LEGO Island decompilation.
+
+**State.** About 1,700 commits from 49 author names since April 2023, about 240 of them in the
+last year. It is at version 0.1.11 in development, and its newest commit extends its own PDB
+reader.
+
+**What "match" means.** Besides identical code, reccmp recognizes an "effective match", where
+two functions differ only in instruction order or register choice. That is useful while
+working, but it is not the same as identical bytes. CMR2Decomp treats its own byte audit as
+the authoritative figure, and notes that reccmp sometimes scores identical functions below
+100%. It pins a version of reccmp that is 78 commits behind the one read here.
+
+**Limits.** It supports 32-bit x86 built with old versions of Microsoft Visual C++; support for
+newer versions is in progress, and other compilers and processors are not supported. It would
+suit a decompilation of Moto Racer (built with Visual C++ 4.2), but not of the PS2's Gran
+Turismo 3. Its AGPL license is stricter than the others here, so read it before changing or
+building on the tool.
 
 ## rea
 
@@ -161,12 +231,14 @@ agent integration was found in the source tree, which is the gap tools such as r
 
 No target game or goal for rc2k has been stated, so these are conditional.
 
-1. **Decide what success means first.** For a game that runs well on modern systems, follow
-   MotoRacerRecomp. For source you can understand and change, follow CMR2Decomp. Starting with a
-   recompilation and replacing functions with readable code over time is a middle way.
-2. **Study the target executable early:** which compiler built it, whether it is protected or
-   self-modifying, and which exact build to support. Both projects pin one SHA-256.
-3. **Build the automatic check before writing much code.** Both projects depend on comparing
+1. **Decide what success means first.** For a quick route to running on modern systems, follow
+   MotoRacerRecomp. For the original's source, follow CMR2Decomp. For a modern engine with new
+   features, follow GT3 Revisited. Starting with a recompilation and replacing functions with
+   readable code over time is a middle way.
+2. **Study the target executable early:** its platform and compiler, whether it is protected or
+   self-modifying, and which exact build to support. This decides which tools apply: reccmp
+   only helps with 32-bit Visual C++ programs.
+3. **Build the automatic check before writing much code.** All three game projects compare
    against the original, which is what makes agent-written code trustworthy.
 4. **Use Ghidra as the base,** with rea as an optional front end for agents. Check its function
    boundaries against your own evidence.
@@ -174,6 +246,7 @@ No target game or goal for rc2k has been stated, so these are conditional.
 
 [CMR2Decomp]: https://github.com/pablocpas/CMR2Decomp
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp
+[GT3 Revisited]: https://github.com/matt-pulsipher/GT3-revisited
+[reccmp]: https://github.com/isledecomp/reccmp
 [rea]: https://github.com/morluto/rea
 [Ghidra]: https://github.com/NationalSecurityAgency/ghidra
-[reccmp]: https://github.com/isledecomp/reccmp

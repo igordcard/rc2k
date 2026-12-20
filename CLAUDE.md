@@ -1,5 +1,10 @@
 # Claude Instructions for rc2k
 
+rc2k holds notes and evaluation for running Rally Championship 2000 on current hardware; the
+port itself is [rc2k_decomp](https://github.com/Diatosta/rc2k_decomp), and fixes and mods go
+there upstream (see [README.md](README.md)). Never commit the game's files, `RAL.EXE`,
+rc2k_decomp's IDA database or anything made from them.
+
 ## Git etiquette
 
 - **Commit discipline.** Commit every change request the moment it lands and its

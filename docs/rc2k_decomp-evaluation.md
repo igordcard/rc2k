@@ -29,7 +29,9 @@ were not run.
 
 ## Play
 
-Igor played our copy with an rc2k_decomp build on 2026-12-19. His verdict: "it works really
+Igor played our copy on 2026-12-19 with a release zip from rc2k_decomp's releases page, not the
+build above. Which release was not recorded; the newest stable one then was
+`stable-20261130-ccd5449`, built from the same commit as above. His verdict: "it works really
 really well and at high performance, instant loading times". It ran in the original game
 folder, `C:\Games\Collection Chamber\Mobil 1 Rally Championship`, not in the test copy.
 
@@ -41,8 +43,7 @@ Its log, `rc2k.log`, and settings, `var\rc2k.toml`, add these facts:
 - **Films:** the intro films played (`mflogo.mpg`, `intro.mpg`).
 - **Stages:** three loaded, in 228, 184 and 201 ms. That matches "instant loading".
 
-Which build he used (a release zip or this build) and which stages, cars and controllers he
-played are still to be recorded.
+Which stages, cars and controllers he played are still to be recorded.
 
 ## What it changed in the game folder
 

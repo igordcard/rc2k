@@ -1,11 +1,13 @@
-# Seven reverse engineering repositories: an analysis
+# Eight reverse engineering repositories: an analysis
 
-**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13.
+**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenScreamer
+entry was added by Claude Opus 5.5 on 2026-12-19.
 
 ## Scope and limits
 
-This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], Darner, [reccmp], [rea] and
-[Ghidra] as they stood in local checkouts on that date. It comes from reading their files and git history.
+This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], [OpenScreamer], Darner,
+[reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on 2026-12-19; the others
+as they stood in local checkouts on 2026-12-13. It comes from reading their files and git history.
 Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to date.
 Match percentages, test results and playability are what each project reports about itself.
 
@@ -16,12 +18,13 @@ Match percentages, test results and playability are what each project reports ab
 | [CMR2Decomp] | Matching decompilation of Colin McRae Rally 2.0 (PC) | GPL-3.0 | `a25706a`, 2026-12-08 |
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
 | [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
+| [OpenScreamer] | Reimplementation of Screamer and Screamer 2 (MS-DOS) | GPL-3.0 | `96109a8`, 2026-10-23 |
 | Darner | Runs an Xbox Series game on Windows | GPL-3.0+ | `b4d4d782`, 2026-12-13 |
 | [reccmp] | Compares a recompiled binary with the original | AGPL-3.0+ | `12fa7539`, 2026-12-12 |
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Four are game projects and three are tools. They connect like this:
+Five are game projects and three are tools. They connect like this:
 
 - CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
   rea was found in it.
@@ -29,6 +32,9 @@ Four are game projects and three are tools. They connect like this:
   relied on its own analysis code. Ghidra appears nowhere in it.
 - GT3 Revisited has its own analysis scripts and documents Ghidra for research. No trace of rea
   was found in it.
+- OpenScreamer was read in Ghidra, through Java scripts and a language extension of its own,
+  and checks its code with the Unicorn emulator and DOSBox. No trace of rea or reccmp was found
+  in it.
 - No use of Ghidra, rea or reccmp was found in Darner.
 - reccmp can import a project's names and types into Ghidra, and rea can use Ghidra as one of
   its analysis engines.
@@ -154,6 +160,74 @@ behaviour documents; no game code or data in the repository.
   those two steps were, so how independent the code is of the original cannot be judged here.
 - Its size makes it a large thing to learn from.
 
+## OpenScreamer
+
+**Goal.** Make two MS-DOS racing games, *Screamer* (1995) and *Screamer 2* (1996), playable on
+Linux and Windows from the player's own copies, and on the MiSTer FPGA as a hybrid core. The
+project calls itself a reimplementation "written by reading the original programs".
+
+**Where it fits.** With GT3 Revisited: the renderer, sound mixer, save formats and the
+platform layer are new. The game logic is ported routine by routine and checked against the
+original. It stays closer to the original's code than GT3 Revisited does (see the cautions).
+
+**Method.**
+
+1. Unpack each game's program (Watcom C, a DOS/4GW executable in LE format) into a flat image
+   with a tool of its own, because Ghidra has no LE loader. Then decompile it in Ghidra 12.1.2,
+   with a Watcom calling convention the project adds. Screamer's whole game-logic range was
+   read. The 3D engine and drivers were not, because the port replaces them.
+2. Record file formats, and where each rule of the game sits in the original, in
+   `docs/NOTES.md` and `docs/NOTES2.md`: about 5,200 lines, with addresses, proofs and dead ends.
+3. Screamer's logic was ported "line for line where the decompiler output was complete", into
+   code with names of its own.
+4. Screamer 2 went through two stages. First a converter, `tools/s2c.py`, turned Ghidra's output
+   for 464 routines (about 29,500 lines) into C, which ran in the port on the original's memory
+   layout. Then every routine was written again by hand, from the notes and the machine code's
+   order of arithmetic, so that the published code would need neither the game's program nor
+   the converted file. Each rewrite had to give the same results to the last bit as the
+   converted routine. The check compares every car's whole record on every frame of ten fixed
+   races, byte for byte. The converted file is kept out of git and survives only as a
+   developer's reference build.
+5. Two checks compare the converted code with the original. `tools/s2emu.py` runs the
+   original's race frame in the Unicorn emulator and compares the car's record frame by frame.
+   `tools/s2dos.py` drives the original in DOSBox, reads its memory every frame, and gives the
+   port the same inputs. The notes report the player's car matching the original "to the unit"
+   on one track.
+
+**State.** Version 0.6.0b, a beta. The README says Screamer is complete. For Screamer 2 it says
+two players, network play and the 65,000-colour versions are missing. There are 57 commits by
+one author, from 11 to 23 October 2026, and 56 of them credit Claude Opus 5.5. The project's
+rules say its author writes no code, and judges look and feel against the original. The
+history begins with an import of about 21,700 lines. The notes date the work from 7 October:
+DeepSeek on the first day, Claude from the next. They also record one history rewrite, made
+with the author's agreement, that removed the converted file from four unpushed commits. The
+port is about 29,000 lines of C, besides the libraries it includes. There is no CI and no test
+suite: checks are environment switches, headless screenshots and trace scripts, run by hand.
+The Windows build has only been tried under Wine.
+
+**Strengths.**
+
+- Checks against the original's own machine code and against the original running in DOSBox.
+- x87 floating-point arithmetic reproduced to the bit, including the order of operations and
+  the precision the game's runtime sets.
+- Notes that record each routine's address, what it does and how it was checked.
+- No game code or data in the repository.
+- A racing game from a few years before Rally Championship.
+
+**Weaknesses and cautions.**
+
+- There is no byte-level check. The hand-written Screamer 2 routines are compared with the
+  converted ones, and those with the original. Each link covers only what the test races
+  reach, and the notes name a routine the races never reached.
+- The trace scripts behind the bit-exact claims live in an ignored scratch folder. A fresh
+  checkout cannot rerun them.
+- Screamer 2's hand-written code keeps the original's addresses as function names
+  (`FUN_00019aaa`), its memory offsets and its order of arithmetic. In substance it is a
+  hand-made, non-matching decompilation of those routines, written without the decompiler's
+  text but not clean-room. The notes give legal conformity as the reason for the rewrite.
+  Whether that reason holds is a legal question (this is not legal advice).
+- It is young: twelve days of visible history and a single author.
+
 ## Darner
 
 **What it is.** A compatibility layer, written in Rust, that runs an Xbox Series game on
@@ -192,17 +266,17 @@ and after numbers, and regressions are reverted first.
   payment disabled, and a setting that declares add-ons as owned. Giving access to paid content
   without payment is very hard to defend as interoperability or preservation.
 
-## How the four game projects compare
+## How the five game projects compare
 
-| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited | Darner |
-|---|---|---|---|---|
-| Original | PC, x86 | PC, x86 | PS2, MIPS | Xbox Series, x86-64 |
-| Approach | Matching decompilation | Translation to C | Reimplementation | Compatibility layer |
-| Game source to work with | Yes | Only rewritten parts | Yes (new) | No |
-| Checked by | Bytes, side-by-side tests | Translator and race checks | Tests, original routines | Tests, hardware runs |
-| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Dec 2026 |
-| Platforms | Windows (Wine) | Five | Seven | Windows, Linux via Proton |
-| What is published | Decompiled source | Translator, runtime | New engine | The layer only |
+| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited | OpenScreamer | Darner |
+|---|---|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | Xbox Series, x86-64 |
+| Approach | Matching decompilation | Translation to C | Reimplementation | Reimplementation | Compatibility layer |
+| Game source to work with | Yes | Only rewritten parts | Yes (new) | Yes (rewritten) | No |
+| Checked by | Bytes, side-by-side tests | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | Tests, hardware runs |
+| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Dec 2026 |
+| Platforms | Windows (Wine) | Five | Seven | Linux, Windows, MiSTer | Windows, Linux via Proton |
+| What is published | Decompiled source | Translator, runtime | New engine | New port | The layer only |
 
 ## reccmp
 
@@ -226,7 +300,7 @@ the authoritative figure, and notes that reccmp sometimes scores identical funct
 **Limits.** It supports 32-bit x86 built with old versions of Microsoft Visual C++; support for
 newer versions is in progress, and other compilers and processors are not supported. It would
 suit a decompilation of Moto Racer (built with Visual C++ 4.2), but not of the PS2's Gran
-Turismo 3. Its AGPL license is stricter than the others here, so read it before changing or
+Turismo 3 or the Watcom-built Screamer games. Its AGPL license is stricter than the others here, so read it before changing or
 building on the tool.
 
 ## rea
@@ -263,7 +337,9 @@ agent integration was found in the source tree, which is the gap tools such as r
   from game code in 1990s executables; this was not tested.
 - Version Tracking and BSim compare binaries, which helps when a game has several builds.
 - Its decompiler output is a starting point, not source: CMR2Decomp's history shows it
-  dropping statements and folding constants that had to be restored by hand.
+  dropping statements and folding constants that had to be restored by hand. OpenScreamer's
+  notes add floating-point results dropped, statements printed out of order, and float
+  arguments passed on the stack left out.
 - Use an official release for work. The README warns that some versions have known security
   vulnerabilities, so check its security advisories when choosing one.
 
@@ -274,20 +350,25 @@ No target game or goal for rc2k has been stated, so these are conditional.
 1. **Decide what success means first.** For a quick route to running on modern systems, follow
    MotoRacerRecomp. For the original's source, follow CMR2Decomp. For a modern engine with new
    features, follow GT3 Revisited. Starting with a recompilation and replacing functions with
-   readable code over time is a middle way.
+   readable code over time is a middle way. OpenScreamer took it within a few days: routines
+   converted by machine, then each rewritten by hand and checked to the bit.
 2. **Study the target executable early:** its platform and compiler, whether it is protected or
    self-modifying, and which exact build to support. This decides which tools apply: reccmp
    only helps with 32-bit Visual C++ programs.
-3. **Build the automatic check before writing much code.** CMR2, Moto Racer and GT3 all compare
-   against the original, which is what makes agent-written code trustworthy.
+3. **Build the automatic check before writing much code.** CMR2, Moto Racer, GT3 and
+   OpenScreamer all compare against the original, which is what makes agent-written code
+   trustworthy. OpenScreamer also reads the original's memory while it runs in an emulator,
+   which measures what a game is given as well as what it computes.
 4. **Use Ghidra as the base,** with rea as an optional front end for agents. Check its function
    boundaries against your own evidence.
-5. **Keep game files and anything generated from them out of git.** And stay clear of anything
-   that unlocks paid content or depends on defeating copy protection.
+5. **Keep game files and anything generated from them out of git.** OpenScreamer had to
+   rewrite unpushed history to remove a file converted from the game's program. And stay clear
+   of anything that unlocks paid content or depends on defeating copy protection.
 
 [CMR2Decomp]: https://github.com/pablocpas/CMR2Decomp
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp
 [GT3 Revisited]: https://github.com/matt-pulsipher/GT3-revisited
+[OpenScreamer]: https://github.com/ItsDanik/openscreamer
 [reccmp]: https://github.com/isledecomp/reccmp
 [rea]: https://github.com/morluto/rea
 [Ghidra]: https://github.com/NationalSecurityAgency/ghidra

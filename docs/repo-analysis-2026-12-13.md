@@ -1,16 +1,18 @@
-# Ten reverse engineering repositories: an analysis
+# Eleven reverse engineering repositories: an analysis
 
 **Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenCMR2,
-OpenScreamer and rc2k_decomp entries were added by Claude Opus 5.5 on 2026-12-19.
+OpenScreamer, rc2k_decomp and Rally Championship Remaster entries were added by Claude Opus 5.5
+on 2026-12-19.
 
 ## Scope and limits
 
 This looks at [CMR2Decomp], [OpenCMR2], [MotoRacerRecomp], [GT3 Revisited], [OpenScreamer],
-[rc2k_decomp], Darner, [reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on
-2026-12-19, and OpenCMR2 and rc2k_decomp from local checkouts as they stood that day; the others
-as they stood in local checkouts on 2026-12-13. It comes from reading their files and git
-history. Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to
-date.
+[Rally Championship Remaster], [rc2k_decomp], Darner, [reccmp], [rea] and [Ghidra].
+OpenScreamer was read from a clone made on 2026-12-19, and OpenCMR2 and rc2k_decomp from local
+checkouts as they stood that day. Rally Championship Remaster was read through GitHub's API that
+day, without a clone. The others were read as they stood in local checkouts on 2026-12-13.
+It comes from reading their files and git history. Nothing was built, run or tested, and
+nothing was fetched to bring the checkouts up to date.
 Match percentages, test results and playability are what each project reports about itself.
 
 ## Summary
@@ -22,13 +24,14 @@ Match percentages, test results and playability are what each project reports ab
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
 | [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
 | [OpenScreamer] | Reimplementation of Screamer and Screamer 2 (MS-DOS) | GPL-3.0 | `96109a8`, 2026-10-23 |
+| [Rally Championship Remaster] | Reimplementation of Rally Championship 2000 (PC) | PolyForm Noncommercial | `cedbaea`, 2026-11-16 |
 | [rc2k_decomp] | Rust port of Rally Championship 2000 (PC) | GPL-3.0+ | `ccd544934`, 2026-11-30 |
 | Darner | Runs an Xbox Series game on Windows | GPL-3.0+ | `b4d4d782`, 2026-12-13 |
 | [reccmp] | Compares a recompiled binary with the original | AGPL-3.0+ | `12fa7539`, 2026-12-12 |
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Seven are game projects and three are tools. They connect like this:
+Eight are game projects and three are tools. They connect like this:
 
 - CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
   rea was found in it.
@@ -42,6 +45,9 @@ Seven are game projects and three are tools. They connect like this:
 - OpenScreamer was read in Ghidra, through Java scripts and a language extension of its own,
   and checks its code with the Unicorn emulator and DOSBox. No trace of rea or reccmp was found
   in it.
+- Rally Championship Remaster names the original's functions Ghidra's way (`FUN_004150C9`) and
+  cites a disassembly script of its own that is not in the repository. It shares no code with
+  rc2k_decomp, and it targets a different build of the same game.
 - rc2k_decomp was read in IDA, whose database it keeps in Git LFS. Its checks ran its own code
   inside the original program. No use of Ghidra, rea or reccmp was found in it.
 - No use of Ghidra, rea or reccmp was found in Darner.
@@ -299,6 +305,61 @@ The Windows build has only been tried under Wine.
   Whether that reason holds is a legal question (this is not legal advice).
 - It is young: twelve days of visible history and a single author.
 
+## Rally Championship Remaster
+
+**Goal.** A playable reimplementation of Rally Championship 2000 (Mobil 1 Rally Championship)
+for Windows, Linux and Linux handhelds. It keeps the original's handling, physics, damage and
+race rules "as faithful as measurement allows", and its quirks.
+
+**Where it fits.** With GT3 Revisited and OpenScreamer, as a reimplementation. It calls itself
+"evidence-led reverse-engineering", not a byte-matching decompilation. It is the second
+project for rc2k's game, after rc2k_decomp, and works independently of it.
+
+**Method.**
+
+1. The original's logic is reconstructed from its disassembly, read "instruction by
+   instruction" with a script of its own (`tools/ralimg.py`, not in the repository), and from
+   captures of the running game. Its comments cite Ghidra's names, such as `FUN_004206D8`.
+2. DirectDraw, DirectSound and DirectInput are replaced by SDL2, OpenGL or OpenGL ES 2, and
+   miniaudio. The file-format parsers are written again as standalone C tools for `.ro3`,
+   `.bun`, `.sq`, `cdat`, `localdat`, `.lwo` and `.pcx`.
+3. **It reads the player's own `RAL.EXE` at run time.** Numbers such as the cars' handling
+   records and physics constants are read from it, "never transcribed into a checked-in
+   array". Some menu screens go further: the original's straight-line drawing code is *run*
+   over a copy of the image's data. A debug build runs it in a small x86 interpreter,
+   `x86vm.c`. The shipped build links only the data store and the hooks the port answers
+   natively.
+4. Ported code is compared with the interpreted original on "gates", and with captures of the
+   running game. One comment records 99.89% agreement with a capture on one axis when the x87's
+   rounding is reproduced, against 50.50% with a plain C cast.
+
+**State.** Version 1.1.0, published on 16 November 2026 as a single commit, so the work's
+history cannot be seen. A fork, Noneawe/rally-championship-remaster, adds nine commits from 22
+to 23 November: an Android build, touch controls and a wider HUD. About 3.3 MB of C in 172
+files, beside miniaudio and stb_image. Its README marks Windows 10/11 as tested and playing
+well, and one Anbernic handheld as tested at about 48 frames a second. Other rows are untested.
+Screens wider than 4:3 get black bars. No tests or CI were found in the repository.
+
+**Strengths.**
+
+- A playable game from a modest code base.
+- Format tools that can be used on their own.
+- Nothing of the game in the repository: the numbers and drawing code it needs come from the
+  player's copy at run time.
+
+**Weaknesses and cautions.**
+
+- **It targets a different build of `RAL.EXE` than ours.** Its addresses `0x4150C9` and
+  `0x4028FF` fall mid-instruction in our 5.30 copy. Since it reads the exe at run time, it may
+  not work with our copy at all. That was not tested here.
+- Its licence, PolyForm Noncommercial 1.0.0, is not an open-source licence. Its code cannot be
+  combined into a GPL project such as rc2k_decomp.
+- The gates and the disassembly script are not published, and the history is one commit, so
+  neither its checks nor how it was made can be reviewed.
+- Some behaviour is changed on purpose ("PATCHED here, by the user's decision", as one comment
+  puts it). Only some of those changes can be switched back to the original's
+  (`RALLY_FAITHFUL_CULL`, for example).
+
 ## rc2k_decomp
 
 **Goal.** Make Rally Championship 2000 (Magnetic Fields, 1999; `RAL.EXE` version 5.30) a
@@ -415,17 +476,17 @@ and after numbers, and regressions are reverted first.
   payment disabled, and a setting that declares add-ons as owned. Giving access to paid content
   without payment is very hard to defend as interoperability or preservation.
 
-## How the seven game projects compare
+## How the eight game projects compare
 
-| | CMR2Decomp | OpenCMR2 | MotoRacerRecomp | GT3 Revisited | OpenScreamer | rc2k_decomp | Darner |
-|---|---|---|---|---|---|---|---|
-| Original | PC, x86 | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | PC, x86 | Xbox Series, x86-64 |
-| Approach | Matching decompilation | Decompilation, ported | Translation to C | Reimplementation | Reimplementation | Function-by-function port, checked in the original | Compatibility layer |
-| Game source to work with | Yes | Yes (CMR2Decomp's) | Only rewritten parts | Yes (new) | Yes (rewritten) | Yes (Rust) | No |
-| Checked by | Bytes, side-by-side tests | Recorded original runs | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | In-game comparisons, then replays and held races | Tests, hardware runs |
-| History read | Aug 2025 to Dec 2026 | Oct to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Sep to Nov 2026 | Dec 2026 |
-| Platforms | Windows (Wine) | Four | Five | Seven | Linux, Windows, MiSTer | Eight | Windows, Linux via Proton |
-| What is published | Decompiled source | Decompiled source, port | Translator, runtime | New engine | New port | New port, IDA database | The layer only |
+| | CMR2Decomp | OpenCMR2 | MotoRacerRecomp | GT3 Revisited | OpenScreamer | RC Remaster | rc2k_decomp | Darner |
+|---|---|---|---|---|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | PC, x86 | PC, x86 | Xbox Series, x86-64 |
+| Approach | Matching decompilation | Decompilation, ported | Translation to C | Reimplementation | Reimplementation | Reimplementation | Function-by-function port, checked in the original | Compatibility layer |
+| Game source to work with | Yes | Yes (CMR2Decomp's) | Only rewritten parts | Yes (new) | Yes (rewritten) | Yes (new) | Yes (Rust) | No |
+| Checked by | Bytes, side-by-side tests | Recorded original runs | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | Unpublished gates, captures | In-game comparisons, then replays and held races | Tests, hardware runs |
+| History read | Aug 2025 to Dec 2026 | Oct to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Nov 2026 (one commit) | Sep to Nov 2026 | Dec 2026 |
+| Platforms | Windows (Wine) | Four | Five | Seven | Linux, Windows, MiSTer | Windows, Linux, handhelds | Eight | Windows, Linux via Proton |
+| What is published | Decompiled source | Decompiled source, port | Translator, runtime | New engine | New port | New port | New port, IDA database | The layer only |
 
 ## reccmp
 
@@ -502,7 +563,9 @@ for mods, from source we can edit.
 
 1. **Build on rc2k_decomp rather than start another port.** It already is the editable,
    portable source of this exact build, with the original as its reference while it was made.
-   rc2k becomes the place for our notes and evaluation. Fixes and mod features go upstream to
+   Rally Championship Remaster is a reference only: it targets another build, and its
+   non-commercial licence keeps its code out of a GPL project. rc2k becomes the place for our
+   notes and evaluation. Fixes and mod features go upstream to
    rc2k_decomp as pull requests.
 2. **Evaluate it on our copy before relying on it.** Build it, run its tests (its CI does not),
    and play it next to the original under dgVoodoo, on a copy of the game folder. Write down
@@ -524,6 +587,7 @@ for mods, from source we can edit.
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp
 [GT3 Revisited]: https://github.com/matt-pulsipher/GT3-revisited
 [OpenScreamer]: https://github.com/ItsDanik/openscreamer
+[Rally Championship Remaster]: https://github.com/novocast/rally-championship-remaster
 [rc2k_decomp]: https://github.com/Diatosta/rc2k_decomp
 [reccmp]: https://github.com/isledecomp/reccmp
 [rea]: https://github.com/morluto/rea

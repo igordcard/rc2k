@@ -14,6 +14,7 @@ rc2k_decomp as pull requests.
 | | |
 |---|---|
 | [docs/ral-exe.md](docs/ral-exe.md) | The facts of the `RAL.EXE` we work from: version, hashes, sections, interfaces, files, and how it matches rc2k_decomp. |
+| [docs/rc2k_decomp-evaluation.md](docs/rc2k_decomp-evaluation.md) | How rc2k_decomp built, tested and played on our copy, and what to contribute. |
 | [docs/repo-analysis-2026-12-13.md](docs/repo-analysis-2026-12-13.md) | An analysis of eleven reverse-engineering repositories, rc2k_decomp and the other Rally Championship project among them, and what they suggest for this work. |
 
 ## The legal rule

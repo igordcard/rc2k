@@ -1,13 +1,14 @@
-# Eight reverse engineering repositories: an analysis
+# Nine reverse engineering repositories: an analysis
 
-**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenScreamer
-entry was added by Claude Opus 5.5 on 2026-12-19.
+**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenCMR2 and
+OpenScreamer entries were added by Claude Opus 5.5 on 2026-12-19.
 
 ## Scope and limits
 
-This looks at [CMR2Decomp], [MotoRacerRecomp], [GT3 Revisited], [OpenScreamer], Darner,
-[reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on 2026-12-19; the others
-as they stood in local checkouts on 2026-12-13. It comes from reading their files and git history.
+This looks at [CMR2Decomp], [OpenCMR2], [MotoRacerRecomp], [GT3 Revisited], [OpenScreamer],
+Darner, [reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on 2026-12-19, and
+OpenCMR2 from a local checkout as it stood that day; the others as they stood in local checkouts
+on 2026-12-13. It comes from reading their files and git history.
 Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to date.
 Match percentages, test results and playability are what each project reports about itself.
 
@@ -16,6 +17,7 @@ Match percentages, test results and playability are what each project reports ab
 | Repository | What it is | License | Commit read |
 |---|---|---|---|
 | [CMR2Decomp] | Matching decompilation of Colin McRae Rally 2.0 (PC) | GPL-3.0 | `a25706a`, 2026-12-08 |
+| [OpenCMR2] | Native port of CMR2Decomp's game code | GPL-3.0 | `c4c2126`, 2026-12-07 |
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
 | [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
 | [OpenScreamer] | Reimplementation of Screamer and Screamer 2 (MS-DOS) | GPL-3.0 | `96109a8`, 2026-10-23 |
@@ -24,9 +26,12 @@ Match percentages, test results and playability are what each project reports ab
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Five are game projects and three are tools. They connect like this:
+Six are game projects and three are tools. They connect like this:
 
 - CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
+  rea was found in it.
+- OpenCMR2 takes its game code from CMR2Decomp and keeps reccmp's function annotations in it.
+  Its own checks record the original game running, with tools of its own. No use of Ghidra or
   rea was found in it.
 - MotoRacerRecomp used rea, with the Hopper disassembler, for a first survey of the game, then
   relied on its own analysis code. Ghidra appears nowhere in it.
@@ -66,7 +71,7 @@ Five are game projects and three are tools. They connect like this:
 | Similarity, ignoring register names and branch targets | 95.04% |
 
 The project says the rebuilt game is playable for the most part, with bugs left. An SDL3 port
-is a stated goal; its companion repository, OpenCMR2, was not analyzed here.
+is a stated goal, and is carried out in its companion repository, OpenCMR2 (next section).
 
 **Strengths.** An objective check for every function; readable, editable source; a large,
 specific record of how to match MSVC6 output.
@@ -83,6 +88,67 @@ commit in April 2026. The code carried Ghidra-style names such as `FUN_…`, `iV
 `local_…`, and commit messages mention things Ghidra missed. This cannot rule out that an agent
 used rea on a contributor's machine during the September 2026 work: the repository does not
 record how Ghidra was driven.
+
+## OpenCMR2
+
+**Goal.** Run Colin McRae Rally 2.0 natively on Linux, Windows, macOS and Android from the
+player's own installation, with no emulator, Wine or DirectX wrapper.
+
+**Where it fits.** With CMR2Decomp, as its port: the game code is the decompilation's, made
+portable, not a reimplementation. Windows is only one of its targets, and even there the
+original's DirectX is not used.
+
+**Method.**
+
+1. `tools/sync_upstream.py` copies CMR2Decomp's source into `game/`; the `UPSTREAM` file names
+   the commit it came from. All but a handful of the decompilation's 3,369 functions keep their
+   `// FUNCTION: CMR2 0x…` annotation, so each can still be compared with the original.
+2. About 300 functions call Win32 or DirectX. They are rewritten in place against the port's
+   own API, each marked with a `// PORT:` comment saying what changed. The rest of `game/` is
+   changed only for portability or real bugs, to keep upstream syncs easy.
+3. Beneath it, `src/` replaces DirectDraw, Direct3D 7, DirectSound, DirectInput, DirectPlay and
+   Bink with SDL3 and code of its own. A shader reproduces Direct3D 7's fixed-function
+   pipeline on Vulkan, Direct3D 12, Metal or OpenGL 3.3. Bink video gets a decoder of its own,
+   and DirectPlay a UDP replacement.
+4. For 64-bit targets, a generated audit sorts every raw memory access in the game code
+   against the 32-bit and the 64-bit layouts: 7,228 judged safe, 56 unresolved, none a bug.
+
+**Checks.** The port is compared with the original executable running with SilentPatch. 500
+car updates on part of Finland's first stage, at five frame rates and a variable one, match
+the original field by field, bit for bit. The docs say this covers that excerpt only, not the
+whole game. Reaching it meant restoring MSVC6's rounding conversions, which Clang's casts
+truncate. It also meant reproducing the single precision that Direct3D 7 sets on the x87,
+which the first captures under Wine missed. All 16,896 entries of the startup math tables
+match a dump from the original.
+
+**State.** Version 1.9.2. The README says everything tested so far works: intro videos, menus,
+stages, and network races over LAN and the internet. It lists Linux x86-64 and Windows x86-64
+as matching the original physics, and Android as playable with touch controls. A 32-bit Linux
+build with the original memory layout serves as the reference for the tests. 231 commits from
+9 October to 7 December 2026, all but one by Pablo Caño, and 191 of them credit Claude Opus 5.5.
+It holds about 139,000 lines of game code, 16,600 of platform code and 6,400 of tests. CI builds
+Linux, macOS, Windows and Android packages and runs 33 test definitions. The tests that need
+the game's data, such as physics parity and movies, run only where a data folder is given.
+This checkout's game code is from CMR2Decomp `18b24cc`, 37 commits behind the CMR2Decomp
+checkout read here.
+
+**Strengths.**
+
+- A playable game on many platforms, built on code that can still be checked against the
+  original function by function.
+- A narrow, marked boundary between the decompiled game and the port.
+- CI, a frozen reference recording with its provenance, and plainly stated limits.
+- Fixes of its own that sharpen the original without changing it: SilentPatch's improvements,
+  wide screens and high frame rates that keep the physics.
+
+**Weaknesses.**
+
+- It inherits CMR2Decomp's gaps and its legal position. The decompiled game source is
+  published here too (this is not legal advice).
+- Physics parity is proven on one 500-update excerpt. The Windows build has only been tested
+  under Wine.
+- Code that kept the original's raw offsets has to be audited one access at a time on 64-bit
+  targets, and 56 accesses are still unresolved.
 
 ## MotoRacerRecomp
 
@@ -147,9 +213,9 @@ the earlier work cannot be seen. It now holds about 214,000 lines under `src/` a
 `tests/`, with about 1,400 tests defined. CI builds desktop, Android and iOS and runs the unit
 tests that need no disc; the disc tests and the harness are run by hand.
 
-**Strengths.** Behaviour is checked against the original's own routines; by far the widest
-feature set of the three (online racing, VR, mods, save import and export); detailed format and
-behaviour documents; no game code or data in the repository.
+**Strengths.** Behaviour is checked against the original's own routines; the widest feature
+set of the game projects here (online racing, VR, mods, save import and export); detailed
+format and behaviour documents; no game code or data in the repository.
 
 **Weaknesses and cautions.**
 
@@ -177,7 +243,8 @@ original. It stays closer to the original's code than GT3 Revisited does (see th
    with a Watcom calling convention the project adds. Screamer's whole game-logic range was
    read. The 3D engine and drivers were not, because the port replaces them.
 2. Record file formats, and where each rule of the game sits in the original, in
-   `docs/NOTES.md` and `docs/NOTES2.md`: about 5,200 lines, with addresses, proofs and dead ends.
+   `docs/NOTES.md` and `docs/NOTES2.md`: about 5,200 lines, with addresses, proofs and dead
+   ends.
 3. Screamer's logic was ported "line for line where the decompiler output was complete", into
    code with names of its own.
 4. Screamer 2 went through two stages. First a converter, `tools/s2c.py`, turned Ghidra's output
@@ -266,17 +333,17 @@ and after numbers, and regressions are reverted first.
   payment disabled, and a setting that declares add-ons as owned. Giving access to paid content
   without payment is very hard to defend as interoperability or preservation.
 
-## How the five game projects compare
+## How the six game projects compare
 
-| | CMR2Decomp | MotoRacerRecomp | GT3 Revisited | OpenScreamer | Darner |
-|---|---|---|---|---|---|
-| Original | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | Xbox Series, x86-64 |
-| Approach | Matching decompilation | Translation to C | Reimplementation | Reimplementation | Compatibility layer |
-| Game source to work with | Yes | Only rewritten parts | Yes (new) | Yes (rewritten) | No |
-| Checked by | Bytes, side-by-side tests | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | Tests, hardware runs |
-| History read | Aug 2025 to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Dec 2026 |
-| Platforms | Windows (Wine) | Five | Seven | Linux, Windows, MiSTer | Windows, Linux via Proton |
-| What is published | Decompiled source | Translator, runtime | New engine | New port | The layer only |
+| | CMR2Decomp | OpenCMR2 | MotoRacerRecomp | GT3 Revisited | OpenScreamer | Darner |
+|---|---|---|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | Xbox Series, x86-64 |
+| Approach | Matching decompilation | Decompilation, ported | Translation to C | Reimplementation | Reimplementation | Compatibility layer |
+| Game source to work with | Yes | Yes (CMR2Decomp's) | Only rewritten parts | Yes (new) | Yes (rewritten) | No |
+| Checked by | Bytes, side-by-side tests | Recorded original runs | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | Tests, hardware runs |
+| History read | Aug 2025 to Dec 2026 | Oct to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Dec 2026 |
+| Platforms | Windows (Wine) | Four | Five | Seven | Linux, Windows, MiSTer | Windows, Linux via Proton |
+| What is published | Decompiled source | Decompiled source, port | Translator, runtime | New engine | New port | The layer only |
 
 ## reccmp
 
@@ -348,8 +415,9 @@ agent integration was found in the source tree, which is the gap tools such as r
 No target game or goal for rc2k has been stated, so these are conditional.
 
 1. **Decide what success means first.** For a quick route to running on modern systems, follow
-   MotoRacerRecomp. For the original's source, follow CMR2Decomp. For a modern engine with new
-   features, follow GT3 Revisited. Starting with a recompilation and replacing functions with
+   MotoRacerRecomp. For the original's source, follow CMR2Decomp; OpenCMR2 shows that source
+   then becoming a portable game, with a narrow, marked layer between them. For a modern
+   engine with new features, follow GT3 Revisited. Starting with a recompilation and replacing functions with
    readable code over time is a middle way. OpenScreamer took it within a few days: routines
    converted by machine, then each rewritten by hand and checked to the bit.
 2. **Study the target executable early:** its platform and compiler, whether it is protected or
@@ -366,6 +434,7 @@ No target game or goal for rc2k has been stated, so these are conditional.
    of anything that unlocks paid content or depends on defeating copy protection.
 
 [CMR2Decomp]: https://github.com/pablocpas/CMR2Decomp
+[OpenCMR2]: https://github.com/pablocpas/OpenCMR2
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp
 [GT3 Revisited]: https://github.com/matt-pulsipher/GT3-revisited
 [OpenScreamer]: https://github.com/ItsDanik/openscreamer

@@ -1,15 +1,16 @@
-# Nine reverse engineering repositories: an analysis
+# Ten reverse engineering repositories: an analysis
 
-**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenCMR2 and
-OpenScreamer entries were added by Claude Opus 5.5 on 2026-12-19.
+**Analysis performed by Claude Sonnet 5.5** (Anthropic), as of 2026-12-13. The OpenCMR2,
+OpenScreamer and rc2k_decomp entries were added by Claude Opus 5.5 on 2026-12-19.
 
 ## Scope and limits
 
 This looks at [CMR2Decomp], [OpenCMR2], [MotoRacerRecomp], [GT3 Revisited], [OpenScreamer],
-Darner, [reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on 2026-12-19, and
-OpenCMR2 from a local checkout as it stood that day; the others as they stood in local checkouts
-on 2026-12-13. It comes from reading their files and git history.
-Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to date.
+[rc2k_decomp], Darner, [reccmp], [rea] and [Ghidra]. OpenScreamer was read from a clone made on
+2026-12-19, and OpenCMR2 and rc2k_decomp from local checkouts as they stood that day; the others
+as they stood in local checkouts on 2026-12-13. It comes from reading their files and git
+history. Nothing was built, run or tested, and nothing was fetched to bring the checkouts up to
+date.
 Match percentages, test results and playability are what each project reports about itself.
 
 ## Summary
@@ -21,12 +22,13 @@ Match percentages, test results and playability are what each project reports ab
 | [MotoRacerRecomp] | Static recompilation of Moto Racer (PC, 1997) | MIT | `a08ee6e`, 2026-11-17 |
 | [GT3 Revisited] | Native reimplementation of Gran Turismo 3 (PS2) | MIT | `4bdb554`, 2026-12-13 |
 | [OpenScreamer] | Reimplementation of Screamer and Screamer 2 (MS-DOS) | GPL-3.0 | `96109a8`, 2026-10-23 |
+| [rc2k_decomp] | Rust port of Rally Championship 2000 (PC) | GPL-3.0+ | `ccd544934`, 2026-11-30 |
 | Darner | Runs an Xbox Series game on Windows | GPL-3.0+ | `b4d4d782`, 2026-12-13 |
 | [reccmp] | Compares a recompiled binary with the original | AGPL-3.0+ | `12fa7539`, 2026-12-12 |
 | [rea] | Lets AI agents drive reverse engineering tools | MIT | `0b40a5fe9d`, 2026-12-14 (+08:00) |
 | [Ghidra] | The NSA's reverse engineering framework | Apache-2.0 | `89a3e1f6f0`, 2026-12-11 |
 
-Six are game projects and three are tools. They connect like this:
+Seven are game projects and three are tools. They connect like this:
 
 - CMR2Decomp was built from Ghidra's decompiler output and is checked with reccmp. No trace of
   rea was found in it.
@@ -40,6 +42,8 @@ Six are game projects and three are tools. They connect like this:
 - OpenScreamer was read in Ghidra, through Java scripts and a language extension of its own,
   and checks its code with the Unicorn emulator and DOSBox. No trace of rea or reccmp was found
   in it.
+- rc2k_decomp was read in IDA, whose database it keeps in Git LFS. Its checks ran its own code
+  inside the original program. No use of Ghidra, rea or reccmp was found in it.
 - No use of Ghidra, rea or reccmp was found in Darner.
 - reccmp can import a project's names and types into Ghidra, and rea can use Ghidra as one of
   its analysis engines.
@@ -295,6 +299,84 @@ The Windows build has only been tried under Wine.
   Whether that reason holds is a legal question (this is not legal advice).
 - It is young: twelve days of visible history and a single author.
 
+## rc2k_decomp
+
+**Goal.** Make Rally Championship 2000 (Magnetic Fields, 1999; `RAL.EXE` version 5.30) a
+program of its own that runs on current systems from the player's copy. Menus, physics, stages,
+replays and save files stay as they were, and the original's bugs are fixed. It is the game rc2k
+is about, and the build it was ported from is the one in our copy (see
+[ral-exe.md](ral-exe.md)).
+
+**Where it fits.** In a bucket of its own: a port made function by function, each function
+checked *inside the running original*, which then became a standalone program. Unlike
+CMR2Decomp it never compiled back to the original's bytes. Unlike OpenScreamer it had no
+machine translation to compare against: the original program itself was the reference while
+the port was built. The result is a Rust program that runs none of the original's code.
+
+**Method.** Its wiki's project history describes four stages:
+
+1. **Inside the game.** The first commit, on 30 September 2026, is a DLL built with the
+   `detour` crate and loaded into `RAL.EXE`. Functions were read in IDA, from those that call
+   nothing upwards. Each was rewritten in Rust and put in place of the original. Each could be
+   switched between the two while the game ran, or run in a comparing mode: both ran on the same
+   inputs, the original's result was used, and any difference in results or memory written was
+   logged. Each function also had a test feeding both versions made-up inputs. The original's
+   bugs were kept so the two would agree. The stage ended when all of about 2,400 reached
+   functions were ported and whole sessions made no call into original code.
+2. **Standalone.** Windows and DirectX were not ported one to one but replaced: SDL3, a
+   software rasteriser, film decoders (from FFmpeg at first, now its own in Rust), and a file
+   in place of the registry. Then the hooking, the comparing mode and the original's data image
+   were removed. The image's tables became Rust source.
+3. **Typed Rust.** Variables at fixed addresses became fields of typed stores. Addresses kept
+   in data became handles. The x87 arithmetic became plain Rust that rounds as the original
+   did. Windows calls became the standard library and SDL. That made 64-bit, Linux and macOS
+   builds possible. The original's bugs were fixed here.
+4. **Speed, ports and improvements.** GPU renderers (SDL's GPU device, OpenGL, OpenGL ES),
+   wide screens, anti-aliasing, frame rates above 100, controllers and touch, network play
+   over its own protocol or Steam, and the ports.
+
+**Checks.** While the original was still there, each function was compared with it in tests
+and in play. Since then, the results the original's arithmetic gave are kept as recorded vectors
+(`data/vectors/`) and frozen hashes. Old replays, which store the cars' state every second,
+show any drift in the physics. "Held races" are repeatable races compared step by step between
+two builds, and screenshots are compared too. Each change has to leave all of these identical.
+
+**State.**
+
+- **History:** 1,430 commits by one author from 30 September to 30 November 2026, 166 of them
+  crediting Claude models. Stable and experimental releases are published from CI.
+- **Size:** about 441,000 lines of Rust in five crates. The game crate holds 270,000;
+  `rc2k_core` holds 133,000 lines of pure game rules with no `unsafe`. There are 2,371 tests.
+- **Platforms:** Windows (64 and 32 bits), Linux, macOS, Steam Deck, an Anbernic handheld,
+  Android, iOS, and an experimental web build. CI builds them all except 32-bit Windows; it
+  does not run the tests.
+- **What works,** by its README: the whole game, including split screen, replays, the intro
+  films and the installer, plus network play between copies of the port.
+- **Fixes:** 108 entries in `wiki/Fixed-bugs.md`.
+- **Speed:** on a desktop, holding the frame rate on the GPU renderer, it used between a
+  seventh (Linux) and a third (Windows under Proton) of the original's processor time.
+
+**Strengths.**
+
+- Every reached function was checked against the original program itself, in place, before
+  the port stood alone.
+- A complete, playable game on more platforms than any other project here.
+- Editable, typed source for both the game's logic and its drawing.
+- A 94-page wiki covering every file format, the modules and how a frame is drawn.
+- A strict regime of identical replays, held races and screenshots for every change.
+
+**Weaknesses and cautions.**
+
+- There is no byte-level check, and since the hooks were removed the original is no longer in
+  the loop. Fidelity now rests on frozen vectors, replays and held races recorded earlier.
+- It keeps a 76.6 MB IDA database of `RAL.EXE` in Git LFS (`ida_db/`). That database carries
+  the original program's disassembly and bytes, so the repository effectively publishes the
+  game's code. Its README also says the original's built-in tables, menu definitions,
+  constants and texts sit in the source, outside the project's licence. Both are real legal
+  exposure (this is not legal advice).
+- One author, about two months of work, and most Windows testing done under Wine or Proton.
+- Its network protocol is its own, so it cannot play against the original program.
+
 ## Darner
 
 **What it is.** A compatibility layer, written in Rust, that runs an Xbox Series game on
@@ -333,17 +415,17 @@ and after numbers, and regressions are reverted first.
   payment disabled, and a setting that declares add-ons as owned. Giving access to paid content
   without payment is very hard to defend as interoperability or preservation.
 
-## How the six game projects compare
+## How the seven game projects compare
 
-| | CMR2Decomp | OpenCMR2 | MotoRacerRecomp | GT3 Revisited | OpenScreamer | Darner |
-|---|---|---|---|---|---|---|
-| Original | PC, x86 | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | Xbox Series, x86-64 |
-| Approach | Matching decompilation | Decompilation, ported | Translation to C | Reimplementation | Reimplementation | Compatibility layer |
-| Game source to work with | Yes | Yes (CMR2Decomp's) | Only rewritten parts | Yes (new) | Yes (rewritten) | No |
-| Checked by | Bytes, side-by-side tests | Recorded original runs | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | Tests, hardware runs |
-| History read | Aug 2025 to Dec 2026 | Oct to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Dec 2026 |
-| Platforms | Windows (Wine) | Four | Five | Seven | Linux, Windows, MiSTer | Windows, Linux via Proton |
-| What is published | Decompiled source | Decompiled source, port | Translator, runtime | New engine | New port | The layer only |
+| | CMR2Decomp | OpenCMR2 | MotoRacerRecomp | GT3 Revisited | OpenScreamer | rc2k_decomp | Darner |
+|---|---|---|---|---|---|---|---|
+| Original | PC, x86 | PC, x86 | PC, x86 | PS2, MIPS | MS-DOS, x86 | PC, x86 | Xbox Series, x86-64 |
+| Approach | Matching decompilation | Decompilation, ported | Translation to C | Reimplementation | Reimplementation | Function-by-function port, checked in the original | Compatibility layer |
+| Game source to work with | Yes | Yes (CMR2Decomp's) | Only rewritten parts | Yes (new) | Yes (rewritten) | Yes (Rust) | No |
+| Checked by | Bytes, side-by-side tests | Recorded original runs | Translator and race checks | Tests, original routines | Traces, emulator, DOSBox | In-game comparisons, then replays and held races | Tests, hardware runs |
+| History read | Aug 2025 to Dec 2026 | Oct to Dec 2026 | Oct to Nov 2026 | Oct to Dec 2026 | Oct 2026 | Sep to Nov 2026 | Dec 2026 |
+| Platforms | Windows (Wine) | Four | Five | Seven | Linux, Windows, MiSTer | Eight | Windows, Linux via Proton |
+| What is published | Decompiled source | Decompiled source, port | Translator, runtime | New engine | New port | New port, IDA database | The layer only |
 
 ## reccmp
 
@@ -367,8 +449,9 @@ the authoritative figure, and notes that reccmp sometimes scores identical funct
 **Limits.** It supports 32-bit x86 built with old versions of Microsoft Visual C++; support for
 newer versions is in progress, and other compilers and processors are not supported. It would
 suit a decompilation of Moto Racer (built with Visual C++ 4.2), but not of the PS2's Gran
-Turismo 3 or the Watcom-built Screamer games. Its AGPL license is stricter than the others here, so read it before changing or
-building on the tool.
+Turismo 3, the Watcom-built Screamer games, or Rally Championship 2000, whose program shows no
+Visual C++ runtime and much assembly. Its AGPL license is stricter than the others here, so
+read it before changing or building on the tool.
 
 ## rea
 
@@ -407,37 +490,41 @@ agent integration was found in the source tree, which is the gap tools such as r
   dropping statements and folding constants that had to be restored by hand. OpenScreamer's
   notes add floating-point results dropped, statements printed out of order, and float
   arguments passed on the stack left out.
+- Not every project uses it: rc2k_decomp, the most complete port here, was read in IDA.
 - Use an official release for work. The README warns that some versions have known security
   vulnerabilities, so check its security advisories when choosing one.
 
 ## What this suggests for rc2k
 
-No target game or goal for rc2k has been stated, so these are conditional.
+rc2k's target is now known: Rally Championship 2000, from our own copy of `RAL.EXE` 5.30.
+The goal is to play it on current hardware, with fewer glitches, better performance and room
+for mods, from source we can edit.
 
-1. **Decide what success means first.** For a quick route to running on modern systems, follow
-   MotoRacerRecomp. For the original's source, follow CMR2Decomp; OpenCMR2 shows that source
-   then becoming a portable game, with a narrow, marked layer between them. For a modern
-   engine with new features, follow GT3 Revisited. Starting with a recompilation and replacing functions with
-   readable code over time is a middle way. OpenScreamer took it within a few days: routines
-   converted by machine, then each rewritten by hand and checked to the bit.
-2. **Study the target executable early:** its platform and compiler, whether it is protected or
-   self-modifying, and which exact build to support. This decides which tools apply: reccmp
-   only helps with 32-bit Visual C++ programs.
-3. **Build the automatic check before writing much code.** CMR2, Moto Racer, GT3 and
-   OpenScreamer all compare against the original, which is what makes agent-written code
-   trustworthy. OpenScreamer also reads the original's memory while it runs in an emulator,
-   which measures what a game is given as well as what it computes.
-4. **Use Ghidra as the base,** with rea as an optional front end for agents. Check its function
-   boundaries against your own evidence.
-5. **Keep game files and anything generated from them out of git.** OpenScreamer had to
-   rewrite unpushed history to remove a file converted from the game's program. And stay clear
-   of anything that unlocks paid content or depends on defeating copy protection.
+1. **Build on rc2k_decomp rather than start another port.** It already is the editable,
+   portable source of this exact build, with the original as its reference while it was made.
+   rc2k becomes the place for our notes and evaluation. Fixes and mod features go upstream to
+   rc2k_decomp as pull requests.
+2. **Evaluate it on our copy before relying on it.** Build it, run its tests (its CI does not),
+   and play it next to the original under dgVoodoo, on a copy of the game folder. Write down
+   the glitches, the speed and what mods would need.
+3. **Keep its checks the bar for our changes.** Replays, held races and screenshots must stay
+   identical unless a change is meant to alter them, and then behind a switch.
+4. **The general lessons still hold.** Study the target executable early: ours is largely
+   assembly, so reccmp does not apply and a matching decompilation has nothing to match. Build
+   the automatic check before writing much code, as every project here did. Use Ghidra or IDA
+   as the base, checking function boundaries against your own evidence.
+5. **Keep game files and anything generated from them out of git.** That includes
+   rc2k_decomp's IDA database, which we keep locally for study and never republish.
+   OpenScreamer had to rewrite unpushed history to remove a file converted from the game's
+   program. And stay clear of anything that unlocks paid content or depends on defeating copy
+   protection.
 
 [CMR2Decomp]: https://github.com/pablocpas/CMR2Decomp
 [OpenCMR2]: https://github.com/pablocpas/OpenCMR2
 [MotoRacerRecomp]: https://github.com/segovia-no/MotoRacerRecomp
 [GT3 Revisited]: https://github.com/matt-pulsipher/GT3-revisited
 [OpenScreamer]: https://github.com/ItsDanik/openscreamer
+[rc2k_decomp]: https://github.com/Diatosta/rc2k_decomp
 [reccmp]: https://github.com/isledecomp/reccmp
 [rea]: https://github.com/morluto/rea
 [Ghidra]: https://github.com/NationalSecurityAgency/ghidra
